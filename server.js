@@ -5,7 +5,7 @@ const srv = http.createServer((q, r) => fs.readFile(path.join(__dirname, 'index.
   r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); r.end(d || 'index.html yok');
 }));
 const wss = new WebSocketServer({ server: srv });
-const rooms = new Map(); let uid = 1, rid = 1;
+const rooms = new Map(), byCid = new Map(); let uid = 1, rid = 1;
 const send = (w, o) => w.readyState === 1 && w.send(JSON.stringify(o));
 const bc = (r, o) => r.players.forEach(p => send(p.ws, o));
 const list = () => [...rooms.values()].map(r => ({ id: r.id, name: r.name, map: r.map, n: r.players.size, max: r.max, pw: !!r.pw, st: r.phase }));
@@ -52,6 +52,26 @@ wss.on('connection', ws => {
   ws.on('message', m => {
     let d; try { d = JSON.parse(m); } catch { return; }
     const nick = String(d.nick || 'Oyuncu').slice(0, 12);
+    ws.nick = nick;
+    if (d.t === 'hello') { ws.cid = String(d.cid || '').toUpperCase().slice(0, 8); if (ws.cid) byCid.set(ws.cid, ws); return; }
+    if (d.t === 'friends') {
+      const l = []; (Array.isArray(d.ids) ? d.ids : []).slice(0, 50).forEach(c => {
+        const w = byCid.get(String(c)), r = w && w.room;
+        l.push(w && w.readyState === 1 ? { c, n: w.nick, on: 1, rid: r ? r.id : 0, rn: r ? r.name : '', pw: r ? !!r.pw : false, st: r ? r.phase : '' } : { c, on: 0 });
+      }); return send(ws, { t: 'fr', l });
+    }
+    if (d.t === 'addfr') {
+      const w = byCid.get(String(d.c || '').toUpperCase());
+      if (!w || w === ws) return send(ws, { t: 'err', m: 'Kod bulunamadı (arkadaşın çevrimiçi olmalı)' });
+      return send(ws, { t: 'fradd', c: w.cid, n: w.nick });
+    }
+    if (d.t === 'chat') {
+      const m = String(d.m || '').trim().slice(0, 120);
+      if (!m || Date.now() - (ws.lc || 0) < 700) return; ws.lc = Date.now();
+      const o = { t: 'chat', n: nick, m };
+      if (ws.room) bc(ws.room, o); else wss.clients.forEach(c => !c.room && send(c, o));
+      return;
+    }
     if (d.t === 'create' && !ws.room) {
       const r = { id: rid++, name: String(d.name || 'Oda').slice(0, 20), map: d.map | 0, pw: String(d.pw || '').slice(0, 16),
         max: Math.min(10, Math.max(2, d.max | 0 || 6)), host: ws.id, players: new Map(), phase: 'lobby', end: 0, hp: 100, cd: 0 };
@@ -84,7 +104,7 @@ wss.on('connection', ws => {
       }
     }
   });
-  ws.on('close', () => leave(ws));
+  ws.on('close', () => { if (ws.cid && byCid.get(ws.cid) === ws) byCid.delete(ws.cid); leave(ws); });
 });
 setInterval(() => rooms.forEach(r => {
   const now = Date.now();
