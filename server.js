@@ -68,7 +68,7 @@ wss.on('connection', ws => {
       const r = ws.room, p = ws.p;
       if (d.t === 'start' && r.host === ws.id && r.phase === 'lobby') start(r);
       else if (d.t === 'pos' && p.alive && !(p.role === 'hunter' && r.phase === 'hide')) {
-        p.x = Math.max(-48, Math.min(48, +d.x || 0)); p.z = Math.max(-48, Math.min(48, +d.z || 0)); p.ry = +d.ry || 0;
+        p.x = Math.max(-48, Math.min(48, +d.x || 0)); p.z = Math.max(-48, Math.min(48, +d.z || 0)); p.ry = +d.ry || 0; p.y = Math.max(0, Math.min(4, +d.y || 0)); p.c = d.c ? 1 : 0;
         p.prop = p.role === 'hider' && d.prop >= -1 && d.prop < 64 ? d.prop | 0 : -1;
       } else if (d.t === 'shoot' && r.phase === 'hunt' && p.role === 'hunter' && Date.now() > r.cd) {
         r.cd = Date.now() + 600;
@@ -91,6 +91,6 @@ setInterval(() => rooms.forEach(r => {
   if (r.phase === 'hide' && now > r.end) { r.phase = 'hunt'; r.end = now + 150000; bc(r, { t: 'go' }); }
   else if (r.phase === 'hunt' && now > r.end) finish(r, 'hiders');
   bc(r, { t: 'snap', ph: r.phase, rem: Math.max(0, Math.ceil((r.end - now) / 1000)), host: r.host, hp: r.hp,
-    ps: [...r.players.values()].map(p => [p.id, p.nick, +p.x.toFixed(2), +p.z.toFixed(2), +p.ry.toFixed(2), p.prop, p.role, p.alive ? 1 : 0]) });
+    ps: [...r.players.values()].map(p => [p.id, p.nick, +p.x.toFixed(2), +p.z.toFixed(2), +p.ry.toFixed(2), p.prop, p.role, p.alive ? 1 : 0, +(p.y || 0).toFixed(2), p.c || 0]) });
 }), 100);
 srv.listen(process.env.PORT || 3000, () => console.log('Sunucu hazır: http://localhost:' + (process.env.PORT || 3000)));
